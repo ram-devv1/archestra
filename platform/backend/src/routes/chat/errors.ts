@@ -317,20 +317,62 @@ function extractArchestraInternalCode(
   return undefined;
 }
 
+type UsageLimitErrorDetails = NonNullable<
+  ChatErrorResponse["usageLimitDetails"]
+>;
+
 function extractUsageLimitError(
   responseBody: string | undefined,
-): { entityType?: string } | null {
+): UsageLimitErrorDetails | null {
   if (!responseBody) return null;
   try {
     const parsed = JSON.parse(responseBody);
     if (parsed?.error?.code !== "token_cost_limit_exceeded") {
       return null;
     }
+    const usageLimit = parsed.error.usage_limit;
     return {
       entityType:
-        typeof parsed.error.usage_limit?.entity_type === "string"
-          ? parsed.error.usage_limit.entity_type
+        typeof usageLimit?.entity_type === "string"
+          ? usageLimit.entity_type
           : undefined,
+      entityId:
+        typeof usageLimit?.entity_id === "string"
+          ? usageLimit.entity_id
+          : undefined,
+      limitType:
+        typeof usageLimit?.limit_type === "string"
+          ? usageLimit.limit_type
+          : undefined,
+      limitValue:
+        typeof usageLimit?.limit_value === "number"
+          ? usageLimit.limit_value
+          : undefined,
+      currentUsage:
+        typeof usageLimit?.current_usage === "number"
+          ? usageLimit.current_usage
+          : undefined,
+      remainingUsage:
+        typeof usageLimit?.remaining_usage === "number"
+          ? usageLimit.remaining_usage
+          : undefined,
+      usageUnit:
+        typeof usageLimit?.usage_unit === "string"
+          ? usageLimit.usage_unit
+          : undefined,
+      models: Array.isArray(usageLimit?.models)
+        ? usageLimit.models.filter(
+            (model: unknown): model is string => typeof model === "string",
+          )
+        : usageLimit?.models === null
+          ? null
+          : undefined,
+      resetsAt:
+        typeof usageLimit?.resets_at === "string"
+          ? usageLimit.resets_at
+          : usageLimit?.resets_at === null
+            ? null
+            : undefined,
     };
   } catch {
     return null;
@@ -1449,7 +1491,7 @@ function createErrorResponse(
   originalMessage: string,
   errorType: string | undefined,
   rawError: unknown,
-  usageLimitError?: { entityType?: string } | null,
+  usageLimitError?: UsageLimitErrorDetails | null,
 ): ChatErrorResponse {
   const response: ChatErrorResponse = {
     code,
@@ -1468,6 +1510,7 @@ function createErrorResponse(
   if (usageLimitError) {
     response.usageLimitExceeded = true;
     response.usageLimitEntityType = usageLimitError.entityType;
+    response.usageLimitDetails = usageLimitError;
   }
   return response;
 }
@@ -1754,6 +1797,7 @@ export function sanitizeChatErrorForFrontend(
   if (error.usageLimitExceeded) {
     sanitized.usageLimitExceeded = true;
     sanitized.usageLimitEntityType = error.usageLimitEntityType;
+    sanitized.usageLimitDetails = error.usageLimitDetails;
   }
   // Preserve the connect-account action so the inline "Connect <provider>" card
   // still renders in slim chat error mode. It carries no secrets — only the

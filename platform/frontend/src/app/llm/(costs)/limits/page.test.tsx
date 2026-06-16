@@ -380,6 +380,8 @@ describe("LimitsPage", () => {
   });
 
   it("shows the next reset date for rolling monthly limits", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-01-15T12:00:00.000Z"));
     mockUseLimits.mockReturnValue({
       data: [
         {
@@ -405,6 +407,7 @@ describe("LimitsPage", () => {
 
     const row = screen.getByTestId("data-table-row-limit-1");
     expect(row).toHaveTextContent("Rolling month");
+    expect(row).toHaveTextContent("in 31d");
     expect(row).toHaveTextContent("Resets Feb 15");
   });
 
@@ -436,6 +439,7 @@ describe("LimitsPage", () => {
 
     const row = screen.getByTestId("data-table-row-limit-1");
     expect(row).toHaveTextContent("Calendar month");
+    expect(row).toHaveTextContent("in 17d");
     expect(row).toHaveTextContent("Resets Feb 1");
   });
 

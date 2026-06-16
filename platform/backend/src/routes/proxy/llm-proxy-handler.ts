@@ -37,6 +37,7 @@ import {
   ToolInvocationPolicyModel,
   UserModel,
 } from "@/models";
+import type { LimitViolationMetadata } from "@/models/limit";
 import { metrics } from "@/observability";
 import {
   ATTR_ARCHESTRA_COST,
@@ -169,6 +170,26 @@ function getProviderMessagesCount(messages: unknown): number | null {
   }
 
   return null;
+}
+
+function setUsageLimitHeaders(
+  reply: FastifyReply,
+  limitMetadata: LimitViolationMetadata,
+): void {
+  reply.header(
+    "X-Archestra-Limit-Models",
+    limitMetadata.models?.length ? limitMetadata.models.join(",") : "all",
+  );
+  reply.header("X-Archestra-Limit-Scope", limitMetadata.entityType);
+  reply.header("X-Archestra-Limit-Value", String(limitMetadata.limitValue));
+  reply.header(
+    "X-Archestra-Limit-Remaining",
+    String(limitMetadata.remainingUsage),
+  );
+
+  if (limitMetadata.resetsAt) {
+    reply.header("X-Archestra-Limit-Resets-At", limitMetadata.resetsAt);
+  }
 }
 
 /**
@@ -537,6 +558,9 @@ export async function handleLLMProxy<
         { resolvedAgentId, reason: "token_cost_limit_exceeded" },
         `${providerName} request blocked due to token cost limit`,
       );
+      if (limitMetadata) {
+        setUsageLimitHeaders(reply, limitMetadata);
+      }
       // Preserve the proxy-compatible error envelope so chat clients can read structured limit metadata.
       return reply.status(429).send({
         error: {
@@ -547,6 +571,13 @@ export async function handleLLMProxy<
             ? {
                 limit_type: limitMetadata.limitType,
                 entity_type: limitMetadata.entityType,
+                entity_id: limitMetadata.entityId,
+                limit_value: limitMetadata.limitValue,
+                current_usage: limitMetadata.currentUsage,
+                remaining_usage: limitMetadata.remainingUsage,
+                usage_unit: limitMetadata.usageUnit,
+                models: limitMetadata.models,
+                resets_at: limitMetadata.resetsAt,
               }
             : undefined,
         },

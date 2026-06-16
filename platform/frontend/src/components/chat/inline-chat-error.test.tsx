@@ -175,6 +175,53 @@ describe("InlineChatError", () => {
     expect(container.querySelector(".bg-muted\\/30")).not.toBeNull();
   });
 
+  it("renders usage-limit details as a neutral outcome", () => {
+    const { container } = render(
+      <InlineChatError
+        error={
+          new Error(
+            JSON.stringify({
+              code: "rate_limit",
+              message: "The organization usage limit budget has been exceeded.",
+              isRetryable: true,
+              usageLimitExceeded: true,
+              usageLimitEntityType: "organization",
+              usageLimitDetails: {
+                entityType: "organization",
+                limitType: "token_cost",
+                limitValue: 100,
+                currentUsage: 125,
+                remainingUsage: 0,
+                usageUnit: "cost_dollars",
+                models: ["gpt-4o"],
+                resetsAt: "2026-06-17T00:00:00.000Z",
+              },
+            }),
+          )
+        }
+      />,
+    );
+
+    expect(
+      screen.getByText(
+        "The organization usage limit budget has been exceeded.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Scope")).toBeInTheDocument();
+    expect(screen.getByText("organization")).toBeInTheDocument();
+    expect(screen.getByText("Models")).toBeInTheDocument();
+    expect(screen.getByText("gpt-4o")).toBeInTheDocument();
+    expect(screen.getByText("Usage")).toBeInTheDocument();
+    expect(screen.getByText("$125.00")).toBeInTheDocument();
+    expect(screen.getByText("Limit")).toBeInTheDocument();
+    expect(screen.getByText("$100.00")).toBeInTheDocument();
+    expect(screen.getByText("Remaining")).toBeInTheDocument();
+    expect(screen.getByText("$0.00")).toBeInTheDocument();
+    expect(screen.getByText("Resets")).toBeInTheDocument();
+    expect(container.querySelector(".bg-destructive\\/10")).toBeNull();
+    expect(container.querySelector(".bg-muted\\/30")).not.toBeNull();
+  });
+
   it("keeps destructive styling for genuine errors", () => {
     const { container } = render(
       <InlineChatError

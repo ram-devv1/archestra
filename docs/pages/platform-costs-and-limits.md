@@ -2,7 +2,7 @@
 title: Costs & Limits
 category: LLM Proxy
 order: 4
-lastUpdated: 2026-06-09
+lastUpdated: 2026-06-16
 ---
 
 Archestra tracks LLM usage costs, enforces usage limits, and records savings from model optimization and tool-result compression. These controls work together: pricing defines cost, logs and statistics show what happened, limits stop or shape usage, and optimization reduces spend before a request reaches a model.
@@ -38,6 +38,12 @@ Usage limits are guardrails for LLM spend. Archestra supports token-cost limits 
 | Virtual API key | Spend should be capped per API key. |
 
 Limits are evaluated from recorded model usage, so pricing configuration affects token-cost limits directly.
+
+The limits table shows each cleanup schedule with the next reset date and a countdown badge, so admins can see when usage will reset without opening the limit.
+
+When a proxied LLM request is blocked by a token-cost limit, Archestra returns HTTP 429 with `token_cost_limit_exceeded`. The response includes structured `usage_limit` details and the `X-Archestra-Limit-Models`, `X-Archestra-Limit-Scope`, `X-Archestra-Limit-Value`, `X-Archestra-Limit-Remaining`, and `X-Archestra-Limit-Resets-At` headers when those values are known.
+
+Users can see their explicit user-scoped token-cost limits on Settings > Your account.
 
 ## Default User Limits
 

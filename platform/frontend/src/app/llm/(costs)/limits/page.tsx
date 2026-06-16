@@ -494,14 +494,22 @@ export default function LimitsPage() {
           const cleanupInterval =
             (row.original.cleanupInterval as LimitCleanupInterval | null) ??
             DEFAULT_LIMIT_CLEANUP_INTERVAL;
+          const nextReset = getNextLimitResetDate(
+            row.original.lastCleanup,
+            cleanupInterval,
+          );
           return (
             <div className="space-y-0.5">
-              <div>{CLEANUP_INTERVAL_LABELS[cleanupInterval]}</div>
-              <div className="text-xs text-muted-foreground">
-                {formatNextLimitReset(
-                  row.original.lastCleanup,
-                  cleanupInterval,
+              <div className="flex flex-wrap items-center gap-1.5">
+                <span>{CLEANUP_INTERVAL_LABELS[cleanupInterval]}</span>
+                {nextReset && (
+                  <Badge variant="secondary" className="text-xs font-normal">
+                    {formatResetCountdown(nextReset)}
+                  </Badge>
                 )}
+              </div>
+              <div className="text-xs text-muted-foreground">
+                {formatNextLimitReset(nextReset, !!row.original.lastCleanup)}
               </div>
             </div>
           );
@@ -959,23 +967,34 @@ export function getLimitModels(limit: LimitData): string[] {
     : [];
 }
 
-function formatNextLimitReset(
+function getNextLimitResetDate(
   lastCleanup: LimitData["lastCleanup"],
   cleanupInterval: LimitCleanupInterval,
-): string {
+): Date | null {
   if (isCalendarCleanupInterval(cleanupInterval)) {
-    return formatResetDate(
-      getNextCalendarResetDate(new Date(), cleanupInterval),
-    );
+    return getNextCalendarResetDate(new Date(), cleanupInterval);
   }
 
   if (!lastCleanup) {
-    return "Resets on next check";
+    return null;
   }
 
   const nextReset = addCleanupInterval(new Date(lastCleanup), cleanupInterval);
   if (Number.isNaN(nextReset.getTime())) {
-    return "Reset schedule unavailable";
+    return null;
+  }
+
+  return nextReset;
+}
+
+function formatNextLimitReset(
+  nextReset: Date | null,
+  hasLastCleanup: boolean,
+): string {
+  if (!nextReset) {
+    return hasLastCleanup
+      ? "Reset schedule unavailable"
+      : "Resets on next check";
   }
 
   return formatResetDate(nextReset);
@@ -988,6 +1007,26 @@ function formatResetDate(date: Date): string {
     year:
       date.getFullYear() === new Date().getFullYear() ? undefined : "numeric",
   })}`;
+}
+
+function formatResetCountdown(date: Date, now = new Date()): string {
+  const remainingMs = date.getTime() - now.getTime();
+  if (remainingMs <= 0) {
+    return "now";
+  }
+
+  const minuteMs = 60 * 1000;
+  const hourMs = 60 * minuteMs;
+  const dayMs = 24 * hourMs;
+
+  if (remainingMs < hourMs) {
+    return `in ${Math.ceil(remainingMs / minuteMs)}m`;
+  }
+  if (remainingMs < dayMs) {
+    return `in ${Math.ceil(remainingMs / hourMs)}h`;
+  }
+
+  return `in ${Math.ceil(remainingMs / dayMs)}d`;
 }
 
 function addCleanupInterval(

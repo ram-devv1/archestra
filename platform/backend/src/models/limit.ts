@@ -40,13 +40,21 @@ type RollingLimitCleanupInterval = Extract<
 >;
 
 type LimitModelUsageRecord = typeof schema.limitModelUsageTable.$inferSelect;
+export type LimitViolationMetadata = {
+  entityType: LimitEntityType;
+  entityId: string;
+  limitType: "token_cost";
+  limitValue: number;
+  currentUsage: number;
+  remainingUsage: number;
+  usageUnit: "tokens" | "cost_dollars";
+  models: string[] | null;
+  resetsAt: string | null;
+};
 type LimitViolationResponse = [
   refusalMessage: string,
   contentMessage: string,
-  metadata?: {
-    entityType: LimitEntityType;
-    limitType: "token_cost";
-  },
+  metadata?: LimitViolationMetadata,
 ];
 
 const DEFAULT_LIMIT_CLEANUP_INTERVAL: LimitCleanupInterval = "calendar_month";
@@ -930,6 +938,10 @@ export class LimitValidationService {
             limitDescription,
             totalTokensIn,
             totalTokensOut,
+            models: normalizeLimitModels(limit.model),
+            cleanupInterval:
+              limit.cleanupInterval ?? DEFAULT_LIMIT_CLEANUP_INTERVAL,
+            lastCleanup: limit.lastCleanup,
           });
         } else {
           logger.debug(
@@ -1005,6 +1017,11 @@ export class LimitValidationService {
         limitDescription: "cost_dollars",
         totalTokensIn: usage.tokensIn,
         totalTokensOut: usage.tokensOut,
+        models: normalizeLimitModels(organization.defaultUserLimitModel),
+        cleanupInterval:
+          organization.defaultUserLimitCleanupInterval ??
+          DEFAULT_LIMIT_CLEANUP_INTERVAL,
+        lastCleanup: null,
       });
     } catch (error) {
       logger.error(
@@ -1254,16 +1271,28 @@ function buildLimitViolationResponse(params: {
   limitDescription: "tokens" | "cost_dollars";
   totalTokensIn: number;
   totalTokensOut: number;
+  models: string[] | null;
+  cleanupInterval: LimitCleanupInterval;
+  lastCleanup: Date | null;
 }): LimitViolationResponse {
   const totalTokens = params.totalTokensIn + params.totalTokensOut;
   const remaining = Math.max(0, params.limitValue - params.comparisonValue);
+  const remainingUsage =
+    params.limitDescription === "cost_dollars"
+      ? remaining
+      : Math.max(0, params.limitValue - totalTokens);
+  const currentUsage =
+    params.limitDescription === "cost_dollars"
+      ? params.comparisonValue
+      : totalTokens;
+  const resetsAt = getLimitResetsAt(params.lastCleanup, params.cleanupInterval);
   const archestraMetadata = `
 <archestra-limit-type>token_cost</archestra-limit-type>
 <archestra-limit-entity-type>${params.entityType}</archestra-limit-entity-type>
 <archestra-limit-entity-id>${params.entityId}</archestra-limit-entity-id>
-<archestra-limit-current-usage>${totalTokens}</archestra-limit-current-usage>
+<archestra-limit-current-usage>${currentUsage}</archestra-limit-current-usage>
 <archestra-limit-value>${params.limitValue}</archestra-limit-value>
-<archestra-limit-remaining>${remaining}</archestra-limit-remaining>`;
+<archestra-limit-remaining>${remainingUsage}</archestra-limit-remaining>${resetsAt ? `\n<archestra-limit-resets-at>${resetsAt}</archestra-limit-resets-at>` : ""}`;
 
   const contentMessage =
     params.limitDescription === "cost_dollars"
@@ -1287,7 +1316,17 @@ Please contact your administrator to increase the limit or wait for the usage to
   return [
     `${archestraMetadata}\n${contentMessage}`,
     contentMessage,
-    { entityType: params.entityType, limitType: "token_cost" },
+    {
+      entityType: params.entityType,
+      entityId: params.entityId,
+      limitType: "token_cost",
+      limitValue: params.limitValue,
+      currentUsage,
+      remainingUsage,
+      usageUnit: params.limitDescription,
+      models: params.models,
+      resetsAt,
+    },
   ];
 }
 
@@ -1297,6 +1336,74 @@ function normalizeLimitModels(models: string[] | null | undefined) {
   }
 
   return models;
+}
+
+function getLimitResetsAt(
+  lastCleanup: Date | null,
+  cleanupInterval: LimitCleanupInterval,
+): string | null {
+  const resetDate = isCalendarCleanupInterval(cleanupInterval)
+    ? getNextCalendarResetDate(new Date(), cleanupInterval)
+    : lastCleanup
+      ? addCleanupInterval(lastCleanup, cleanupInterval)
+      : null;
+
+  if (!resetDate || Number.isNaN(resetDate.getTime())) {
+    return null;
+  }
+
+  return resetDate.toISOString();
+}
+
+function addCleanupInterval(
+  date: Date,
+  cleanupInterval: RollingLimitCleanupInterval,
+): Date {
+  const next = new Date(date);
+  switch (cleanupInterval) {
+    case "1h":
+      next.setHours(next.getHours() + 1);
+      return next;
+    case "12h":
+      next.setHours(next.getHours() + 12);
+      return next;
+    case "24h":
+      next.setDate(next.getDate() + 1);
+      return next;
+    case "1w":
+      next.setDate(next.getDate() + 7);
+      return next;
+    case "1m":
+      next.setMonth(next.getMonth() + 1);
+      return next;
+  }
+}
+
+function getNextCalendarResetDate(
+  date: Date,
+  cleanupInterval: CalendarLimitCleanupInterval,
+): Date {
+  const next = new Date(date);
+  next.setHours(0, 0, 0, 0);
+
+  switch (cleanupInterval) {
+    case "calendar_day":
+      next.setDate(next.getDate() + 1);
+      return next;
+    case "calendar_week_sunday": {
+      const daysUntilSunday = (7 - next.getDay()) % 7 || 7;
+      next.setDate(next.getDate() + daysUntilSunday);
+      return next;
+    }
+    case "calendar_week_monday": {
+      const daysUntilMonday = (8 - next.getDay()) % 7 || 7;
+      next.setDate(next.getDate() + daysUntilMonday);
+      return next;
+    }
+    case "calendar_month":
+      next.setMonth(next.getMonth() + 1, 1);
+      return next;
+  }
 }
 
 export default LimitModel;

@@ -167,15 +167,39 @@ describe("LLM proxy limit enforcement (integration)", () => {
     });
 
     expect(response.statusCode).toBe(429);
-    expect(response.json()).toMatchObject({
+    expect(response.headers["x-archestra-limit-models"]).toBe("gpt-4o");
+    expect(response.headers["x-archestra-limit-scope"]).toBe("virtual_key");
+    expect(response.headers["x-archestra-limit-value"]).toBe("1");
+    expect(response.headers["x-archestra-limit-remaining"]).toBe("0");
+    expect(response.headers["x-archestra-limit-resets-at"]).toEqual(
+      expect.any(String),
+    );
+    expect(
+      Number.isNaN(
+        Date.parse(response.headers["x-archestra-limit-resets-at"] as string),
+      ),
+    ).toBe(false);
+    const body = response.json();
+    expect(body).toMatchObject({
       error: {
         code: "token_cost_limit_exceeded",
         usage_limit: {
           entity_type: "virtual_key",
+          entity_id: virtualKey.id,
           limit_type: "token_cost",
+          limit_value: 1,
+          current_usage: expect.any(Number),
+          remaining_usage: 0,
+          usage_unit: "cost_dollars",
+          models: ["gpt-4o"],
+          resets_at: expect.any(String),
         },
       },
     });
+    expect(body.error.usage_limit.current_usage).toBeGreaterThanOrEqual(1);
+    expect(body.error.usage_limit.resets_at).toBe(
+      response.headers["x-archestra-limit-resets-at"],
+    );
   });
 
   test("blocks request with 429 when user limit is exceeded", async ({

@@ -153,6 +153,8 @@ export function mapClientError(error: Error): ChatErrorResponse {
   // Try to extract message + type from backend's { error: { message, type } } format
   let displayMessage = msg;
   let backendType: string | undefined;
+  let backendCode: string | undefined;
+  let usageLimitDetails: ChatErrorResponse["usageLimitDetails"];
   try {
     const parsed = JSON.parse(msg);
     if (parsed?.error?.message) {
@@ -161,17 +163,84 @@ export function mapClientError(error: Error): ChatErrorResponse {
     if (typeof parsed?.error?.type === "string") {
       backendType = parsed.error.type;
     }
+    if (typeof parsed?.error?.code === "string") {
+      backendCode = parsed.error.code;
+    }
+    if (backendCode === "token_cost_limit_exceeded") {
+      usageLimitDetails = parseUsageLimitDetails(parsed.error.usage_limit);
+    }
   } catch {
     // Not JSON, use as-is
   }
 
-  const mappedCode = backendType
-    ? BACKEND_ERROR_TYPE_TO_CODE[backendType]
-    : undefined;
+  const mappedCode =
+    backendCode === "token_cost_limit_exceeded"
+      ? ChatErrorCode.RateLimit
+      : backendType
+        ? BACKEND_ERROR_TYPE_TO_CODE[backendType]
+        : undefined;
   const code = mappedCode ?? ChatErrorCode.Unknown;
   return {
     code,
     message: displayMessage || ChatErrorMessages[code],
     isRetryable: RetryableErrorCodes.has(code),
+    ...(backendCode === "token_cost_limit_exceeded" && {
+      usageLimitExceeded: true,
+      usageLimitEntityType: usageLimitDetails?.entityType,
+      usageLimitDetails,
+    }),
+  };
+}
+
+function parseUsageLimitDetails(
+  value: unknown,
+): ChatErrorResponse["usageLimitDetails"] {
+  if (!value || typeof value !== "object") {
+    return undefined;
+  }
+
+  const usageLimit = value as Record<string, unknown>;
+  return {
+    entityType:
+      typeof usageLimit.entity_type === "string"
+        ? usageLimit.entity_type
+        : undefined,
+    entityId:
+      typeof usageLimit.entity_id === "string"
+        ? usageLimit.entity_id
+        : undefined,
+    limitType:
+      typeof usageLimit.limit_type === "string"
+        ? usageLimit.limit_type
+        : undefined,
+    limitValue:
+      typeof usageLimit.limit_value === "number"
+        ? usageLimit.limit_value
+        : undefined,
+    currentUsage:
+      typeof usageLimit.current_usage === "number"
+        ? usageLimit.current_usage
+        : undefined,
+    remainingUsage:
+      typeof usageLimit.remaining_usage === "number"
+        ? usageLimit.remaining_usage
+        : undefined,
+    usageUnit:
+      typeof usageLimit.usage_unit === "string"
+        ? usageLimit.usage_unit
+        : undefined,
+    models: Array.isArray(usageLimit.models)
+      ? usageLimit.models.filter(
+          (model): model is string => typeof model === "string",
+        )
+      : usageLimit.models === null
+        ? null
+        : undefined,
+    resetsAt:
+      typeof usageLimit.resets_at === "string"
+        ? usageLimit.resets_at
+        : usageLimit.resets_at === null
+          ? null
+          : undefined,
   };
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { ChatErrorCode } from "@archestra/shared";
+import { ChatErrorCode, type ChatErrorResponse } from "@archestra/shared";
 import {
   AlertCircle,
   ChevronDown,
@@ -90,6 +90,9 @@ export function InlineChatError({
     : "text-destructive";
   const usageLimitMessage =
     isUsageLimitExceeded && supportMessage ? chatError.message : undefined;
+  const usageLimitDetailEntries = isUsageLimitExceeded
+    ? getUsageLimitDetailEntries(chatError.usageLimitDetails)
+    : [];
   // Conversation IDs double as chat session IDs for the end-user chat flow.
   const sessionId = chatError.sessionId ?? conversationId;
 
@@ -117,6 +120,9 @@ export function InlineChatError({
       );
       if (chatError.originalError) {
         lines.push(formatOriginalError(chatError.originalError));
+      }
+      for (const entry of usageLimitDetailEntries) {
+        lines.push(`${entry.label}: ${entry.value}`);
       }
     }
     for (const entry of refEntries) {
@@ -167,6 +173,9 @@ export function InlineChatError({
                 <p className="text-xs text-muted-foreground">
                   {usageLimitMessage}
                 </p>
+              )}
+              {usageLimitDetailEntries.length > 0 && (
+                <UsageLimitDetails entries={usageLimitDetailEntries} />
               )}
             </div>
           </div>
@@ -237,6 +246,9 @@ export function InlineChatError({
                 {usageLimitMessage}
               </p>
             )}
+            {usageLimitDetailEntries.length > 0 && (
+              <UsageLimitDetails entries={usageLimitDetailEntries} />
+            )}
 
             {isAdmin && (
               <Collapsible open={isDetailsOpen} onOpenChange={setIsDetailsOpen}>
@@ -284,6 +296,106 @@ export function InlineChatError({
       </MessageContent>
     </Message>
   );
+}
+
+function UsageLimitDetails({
+  entries,
+}: {
+  entries: { label: string; value: string }[];
+}) {
+  return (
+    <div className="flex flex-wrap gap-1.5">
+      {entries.map((entry) => (
+        <span
+          key={entry.label}
+          className="inline-flex items-center gap-1 rounded bg-muted/60 px-1.5 py-0.5 text-[11px] text-muted-foreground"
+        >
+          <span className="opacity-60">{entry.label}</span>
+          <span>{entry.value}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function getUsageLimitDetailEntries(
+  details: ChatErrorResponse["usageLimitDetails"],
+): { label: string; value: string }[] {
+  if (!details) {
+    return [];
+  }
+
+  const entries: { label: string; value: string }[] = [];
+  if (details.entityType) {
+    entries.push({
+      label: "Scope",
+      value: details.entityType.replace(/_/g, " "),
+    });
+  }
+  if (details.models !== undefined) {
+    entries.push({
+      label: "Models",
+      value:
+        details.models && details.models.length > 0
+          ? details.models.join(", ")
+          : "All models",
+    });
+  }
+  if (typeof details.currentUsage === "number") {
+    entries.push({
+      label: "Usage",
+      value: formatUsageLimitValue(details.currentUsage, details.usageUnit),
+    });
+  }
+  if (typeof details.limitValue === "number") {
+    entries.push({
+      label: "Limit",
+      value: formatUsageLimitValue(details.limitValue, details.usageUnit),
+    });
+  }
+  if (typeof details.remainingUsage === "number") {
+    entries.push({
+      label: "Remaining",
+      value: formatUsageLimitValue(details.remainingUsage, details.usageUnit),
+    });
+  }
+  if (details.resetsAt) {
+    entries.push({
+      label: "Resets",
+      value: formatUsageLimitReset(details.resetsAt),
+    });
+  }
+
+  return entries;
+}
+
+function formatUsageLimitValue(
+  value: number,
+  unit: string | undefined,
+): string {
+  if (unit === "cost_dollars") {
+    return new Intl.NumberFormat("en-US", {
+      style: "currency",
+      currency: "USD",
+      maximumFractionDigits: 2,
+    }).format(value);
+  }
+
+  return `${Math.round(value).toLocaleString("en-US")} tokens`;
+}
+
+function formatUsageLimitReset(resetsAt: string): string {
+  const date = new Date(resetsAt);
+  if (Number.isNaN(date.getTime())) {
+    return resetsAt;
+  }
+
+  return date.toLocaleString(undefined, {
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
 }
 
 function formatModelSource(source: ModelSource | null | undefined): string {

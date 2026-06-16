@@ -266,5 +266,52 @@ describe("chat-error.utils", () => {
         isRetryable: RetryableErrorCodes.has(ChatErrorCode.ServerError),
       });
     });
+
+    it("maps token_cost_limit_exceeded envelopes to usage-limit details", () => {
+      const backendMessage =
+        "I cannot process this request because the organization-level token cost limit has been exceeded.";
+
+      expect(
+        mapClientError(
+          new Error(
+            JSON.stringify({
+              error: {
+                message: backendMessage,
+                type: "rate_limit_exceeded",
+                code: "token_cost_limit_exceeded",
+                usage_limit: {
+                  entity_type: "organization",
+                  entity_id: "org-123",
+                  limit_type: "token_cost",
+                  limit_value: 100,
+                  current_usage: 125,
+                  remaining_usage: 0,
+                  usage_unit: "cost_dollars",
+                  models: ["gpt-4o"],
+                  resets_at: "2026-06-17T00:00:00.000Z",
+                },
+              },
+            }),
+          ),
+        ),
+      ).toEqual({
+        code: ChatErrorCode.RateLimit,
+        message: backendMessage,
+        isRetryable: RetryableErrorCodes.has(ChatErrorCode.RateLimit),
+        usageLimitExceeded: true,
+        usageLimitEntityType: "organization",
+        usageLimitDetails: {
+          entityType: "organization",
+          entityId: "org-123",
+          limitType: "token_cost",
+          limitValue: 100,
+          currentUsage: 125,
+          remainingUsage: 0,
+          usageUnit: "cost_dollars",
+          models: ["gpt-4o"],
+          resetsAt: "2026-06-17T00:00:00.000Z",
+        },
+      });
+    });
   });
 });

@@ -7,11 +7,17 @@ const { getLimits, createLimit, getLimit, updateLimit, deleteLimit } =
 
 type LimitsQuery = NonNullable<archestraApiTypes.GetLimitsData["query"]>;
 type LimitsParams = Partial<LimitsQuery>;
+type LimitsQueryOptions = {
+  enabled?: boolean;
+};
 type UpdateLimitParams = archestraApiTypes.UpdateLimitData["path"] &
   Partial<archestraApiTypes.UpdateLimitData["body"]>;
 type DeleteLimitParams = archestraApiTypes.DeleteLimitData["path"];
 
-export function useLimits(params?: LimitsParams) {
+export function useLimits(
+  params?: LimitsParams,
+  options: LimitsQueryOptions = {},
+) {
   return useQuery({
     queryKey: ["limits", params],
     queryFn: async () => {
@@ -30,6 +36,7 @@ export function useLimits(params?: LimitsParams) {
     refetchInterval: 5000,
     // Refetch when window regains focus
     refetchOnWindowFocus: true,
+    enabled: options.enabled ?? true,
   });
 }
 

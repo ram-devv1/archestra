@@ -62,7 +62,17 @@ describe("mapProviderError - OpenAI", () => {
     message: string,
     code?: string,
     internalCode?: string,
-    usageLimit?: { entity_type: string; limit_type: string },
+    usageLimit?: {
+      entity_type: string;
+      entity_id?: string;
+      limit_type: string;
+      limit_value?: number;
+      current_usage?: number;
+      remaining_usage?: number;
+      usage_unit?: string;
+      models?: string[] | null;
+      resets_at?: string | null;
+    },
   ) {
     return {
       name: "AI_APICallError",
@@ -215,7 +225,14 @@ describe("mapProviderError - OpenAI", () => {
         undefined,
         {
           entity_type: "organization",
+          entity_id: "org-123",
           limit_type: "token_cost",
+          limit_value: 100,
+          current_usage: 125,
+          remaining_usage: 0,
+          usage_unit: "cost_dollars",
+          models: ["gpt-4o"],
+          resets_at: "2026-06-17T00:00:00.000Z",
         },
       );
       const result = mapProviderError(error, "openai");
@@ -223,6 +240,17 @@ describe("mapProviderError - OpenAI", () => {
       expect(result.code).toBe(ChatErrorCode.RateLimit);
       expect(result.usageLimitExceeded).toBe(true);
       expect(result.usageLimitEntityType).toBe("organization");
+      expect(result.usageLimitDetails).toEqual({
+        entityType: "organization",
+        entityId: "org-123",
+        limitType: "token_cost",
+        limitValue: 100,
+        currentUsage: 125,
+        remainingUsage: 0,
+        usageUnit: "cost_dollars",
+        models: ["gpt-4o"],
+        resetsAt: "2026-06-17T00:00:00.000Z",
+      });
       expect(result.message).toBe(
         "The organization usage limit budget has been exceeded.",
       );
@@ -1769,6 +1797,17 @@ describe("ProviderError", () => {
         isRetryable: true,
         usageLimitExceeded: true,
         usageLimitEntityType: "organization",
+        usageLimitDetails: {
+          entityType: "organization",
+          entityId: "org-123",
+          limitType: "token_cost",
+          limitValue: 100,
+          currentUsage: 125,
+          remainingUsage: 0,
+          usageUnit: "cost_dollars",
+          models: ["gpt-4o"],
+          resetsAt: "2026-06-17T00:00:00.000Z",
+        },
         originalError: {
           provider: "openai",
           status: 429,
@@ -1781,6 +1820,17 @@ describe("ProviderError", () => {
       isRetryable: true,
       usageLimitExceeded: true,
       usageLimitEntityType: "organization",
+      usageLimitDetails: {
+        entityType: "organization",
+        entityId: "org-123",
+        limitType: "token_cost",
+        limitValue: 100,
+        currentUsage: 125,
+        remainingUsage: 0,
+        usageUnit: "cost_dollars",
+        models: ["gpt-4o"],
+        resetsAt: "2026-06-17T00:00:00.000Z",
+      },
     });
   });
 

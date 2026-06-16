@@ -7,6 +7,7 @@ import { ChangePasswordDialog } from "@/app/settings/account/_components/change-
 import { LightDarkToggle } from "@/app/settings/account/_components/light-dark-toggle";
 import { SessionsCard } from "@/app/settings/account/_components/sessions-card";
 import { TwoFactorCard } from "@/app/settings/account/_components/two-factor-card";
+import { UserLimitUsageCard } from "@/app/settings/account/_components/user-limit-usage-card";
 import { useSetSettingsAction } from "@/app/settings/layout";
 import { LoadingSpinner } from "@/components/loading";
 import { PersonalTokenCard } from "@/components/settings/personal-token-card";
@@ -52,6 +53,7 @@ function AccountSettingsContent() {
     <>
       <SettingsSectionStack>
         <RolePermissionsCard />
+        <UserLimitUsageCard />
         <PersonalTokenCard />
         {organization?.showTwoFactor && <TwoFactorCard />}
         <LightDarkToggle />

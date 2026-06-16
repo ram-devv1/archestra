@@ -341,6 +341,18 @@ export interface ChatErrorResponse {
   usageLimitExceeded?: boolean;
   /** The usage-limit entity that blocked the request, when known */
   usageLimitEntityType?: string;
+  /** Structured usage-limit details for user-facing exhausted-limit cards */
+  usageLimitDetails?: {
+    entityType?: string;
+    entityId?: string;
+    limitType?: string;
+    limitValue?: number;
+    currentUsage?: number;
+    remainingUsage?: number;
+    usageUnit?: string;
+    models?: string[] | null;
+    resetsAt?: string | null;
+  };
   /**
    * Present with code `ProviderAuthRequired`: tells the UI which per-user
    * provider the acting user must link, so it can render a "Connect <provider>"
@@ -374,6 +386,19 @@ export const ChatErrorResponseSchema: z.ZodType<ChatErrorResponse> = z.object({
   spanId: z.string().optional(),
   usageLimitExceeded: z.boolean().optional(),
   usageLimitEntityType: z.string().optional(),
+  usageLimitDetails: z
+    .object({
+      entityType: z.string().optional(),
+      entityId: z.string().optional(),
+      limitType: z.string().optional(),
+      limitValue: z.number().optional(),
+      currentUsage: z.number().optional(),
+      remainingUsage: z.number().optional(),
+      usageUnit: z.string().optional(),
+      models: z.array(z.string()).nullable().optional(),
+      resetsAt: z.string().nullable().optional(),
+    })
+    .optional(),
   authAction: z
     .object({
       provider: SupportedProvidersSchema,
